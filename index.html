@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word World V.1.0.37</title>
+<style>
+body {
+  font-family: Argelian Normal;
+  background: linear-gradient(to right,#6a11cb,#2575fc);
+  color:#fff;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  min-height:100vh;
+  margin:0;
+  padding:20px;
+  position: relative;
+}
+h1 {margin-bottom:10px; text-shadow:2px 2px 5px #000;}
+#status {display:flex; justify-content:space-between; width:90%; max-width:600px; margin-bottom:10px;}
+#score,#gems,#level,#lives,#nextLife,#specialWordTimer {font-size:16px;}
+#version {position:absolute; bottom:10px; left:10px; font-size:14px; opacity:0.7;}
+#game-container {
+  background: rgba(0,0,0,0.3);
+  padding:20px;
+  border-radius:15px;
+  text-align:center;
+  max-width:500px;
+  width:100%;
+}
+#letters-container {margin:15px 0; display:flex; flex-wrap:wrap; justify-content:center;}
+.letter-btn {
+  padding:15px;
+  margin:5px;
+  background-color:#ffb400;
+  border:none;
+  border-radius:5px;
+  font-size:20px;
+  cursor:pointer;
+  transition:0.3s;
+}
+.letter-btn:hover {background-color:#ffc94d;}
+#current-word {font-size:24px; margin:10px 0; min-height:30px;}
+#feedback {margin-top:10px; height:25px; font-weight:bold;}
+#reset-btn {margin-top:10px; padding:8px 12px; font-size:16px; background-color:#00bfff; border:none; border-radius:5px; cursor:pointer;}
+#shop, #gem-shop {margin-top:20px; display:flex; flex-wrap:wrap; justify-content:center; max-width:500px;}
+.shop-btn, .gem-btn {padding:8px 12px; margin:5px; font-size:14px; border:none; border-radius:5px; cursor:pointer; transition:0.3s;}
+.shop-btn {background-color:#ff69b4;}
+.shop-btn:hover {background-color:#ff85c1;}
+.gem-btn {background-color:#00ff99;}
+.gem-btn:hover {background-color:#66ffbb;}
+</style>
+</head>
+<body>
+
+<h1>Word World</h1>
+<div id="status">
+  <div id="score">Puntos: 0</div>
+  <div id="gems">Gemas: 0</div>
+  <div id="level">Nivel: 1</div>
+  <div id="lives">Vidas: 5</div>
+</div>
+<div id="nextLife">Próxima vida en: 300 seg</div>
+<div id="specialWordTimer">Palabra especial en: 60 seg</div>
+
+<div id="game-container">
+  <div id="current-word"></div>
+  <div id="letters-container"></div>
+  <button id="reset-btn" onclick="resetWord()">Borrar</button>
+  <div id="feedback"></div>
+</div>
+
+<h2>Tienda de Puntos</h2>
+<div id="shop">
+  <button class="shop-btn" onclick="buy('hint')">Pista (2 pts)</button>
+  <button class="shop-btn" onclick="buy('megaHint')">Mega Pista (5 pts)</button>
+  <button class="shop-btn" onclick="buy('life')">+1 Vida (5 pts)</button>
+  <button class="shop-btn" onclick="buy('solve')">Resolver Ahora (7 pts)</button>
+  <button class="shop-btn" onclick="buy('doublePoints')">Duplicar Puntos (10 pts)</button>
+  <button class="shop-btn" onclick="buy('gemBonus')">+5 Gemas (20 pts)</button>
+</div>
+
+<h2>Tienda de Gemas</h2>
+<div id="gem-shop">
+  <button class="gem-btn" onclick="buyGem('extraLife')">+1 Vida (3 gemas)</button>
+  <button class="gem-btn" onclick="buyGem('skipLevel')">Saltar nivel (5 gemas)</button>
+  <button class="gem-btn" onclick="buyGem('doubleNextPoints')">Doble puntos siguiente palabra (4 gemas)</button>
+  <button class="gem-btn" onclick="buyGem('revealWord')">Revelar palabra (6 gemas)</button>
+  <button class="gem-btn" onclick="buyGem('instantSpecial')">Activar palabra especial (5 gemas)</button>
+</div>
+
+<div id="version">V.1.0.37</div>
+
+<script>
+// === DATOS DEL JUEGO ===
+const words = ["manzana","sol","gato","perro","cielo","mar","montaña","luna","estrella","agua","fuego","tierra","viento","flor","árbol","bosque","río","nube","playa","ciudad","auto","tren","avión","barco","casa","puerta","ventana","silla","mesa","libro","lápiz","papel","escuela","maestro","niño","niña","amigo","familia","juego","música","pelota","computadora","teléfono","reloj","camisa","zapato","sombrero","coche","fruta","verdura"];
+
+let score = 0;
+let gems = 0;
+let level = 1;
+let lives = 5;
+const maxLives = 5;
+let currentWord = "";
+let playerWord = "";
+let hintUsed = false;
+let specialWord = false;
+let doublePoints = false;
+
+// CARGAR DATOS
+if(localStorage.getItem('ww_score')) score=parseInt(localStorage.getItem('ww_score'));
+if(localStorage.getItem('ww_gems')) gems=parseInt(localStorage.getItem('ww_gems'));
+if(localStorage.getItem('ww_level')) level=parseInt(localStorage.getItem('ww_level'));
+if(localStorage.getItem('ww_lives')) lives=parseInt(localStorage.getItem('ww_lives'));
+
+// === FUNCIONES DE JUEGO ===
+function shuffle(array){return array.sort(()=>Math.random()-0.5);}
+function newWord(){
+  if(level>150){
+    document.getElementById("feedback").textContent="🎉 ¡Has completado todos los niveles!";
+    document.getElementById("letters-container").innerHTML="";
+    document.getElementById("current-word").textContent="";
+    return;
+  }
+  const randomIndex=Math.floor(Math.random()*words.length);
+  currentWord=words[randomIndex];
+  playerWord="";
+  hintUsed=false;
+  specialWord=false;
+  document.getElementById("current-word").textContent=playerWord;
+  document.getElementById("feedback").textContent="";
+  const lettersContainer=document.getElementById("letters-container");
+  lettersContainer.innerHTML="";
+  const letters=shuffle(currentWord.split(""));
+  letters.forEach(letter=>{
+    const btn=document.createElement("button");
+    btn.textContent=letter;
+    btn.classList.add("letter-btn");
+    btn.onclick=()=>selectLetter(letter,btn);
+    lettersContainer.appendChild(btn);
+  });
+  updateDisplay();
+}
+
+function selectLetter(letter,btn){
+  playerWord+=letter;
+  document.getElementById("current-word").textContent=playerWord;
+  btn.disabled=true;
+  if(playerWord.length===currentWord.length){
+    if(playerWord===currentWord){
+      let pts = specialWord ? 20 : 10;
+      let gms = specialWord ? 2 : 1;
+      if(doublePoints){pts*=2; doublePoints=false;}
+      score+=pts; gems+=gms;
+      level++;
+      document.getElementById("feedback").textContent=`✅ Correcto! +${pts} pts +${gms} gemas`;
+      saveGame();
+      setTimeout(newWord,1000);
+    } else {
+      lives--;
+      if(lives<0) lives=0;
+      document.getElementById("lives").textContent="Vidas: "+lives;
+      document.getElementById("feedback").textContent="❌ Incorrecto, intenta de nuevo";
+      resetWord();
+      saveGame();
+    }
+  }
+}
+
+function resetWord(){playerWord="";document.getElementById("current-word").textContent="";document.querySelectorAll(".letter-btn").forEach(btn=>btn.disabled=false);}
+function updateDisplay(){
+  document.getElementById("score").textContent="Puntos: "+score;
+  document.getElementById("gems").textContent="Gemas: "+gems;
+  document.getElementById("level").textContent="Nivel: "+level;
+  document.getElementById("lives").textContent="Vidas: "+lives;
+  saveGame();
+}
+function saveGame(){
+  localStorage.setItem('ww_score',score);
+  localStorage.setItem('ww_gems',gems);
+  localStorage.setItem('ww_level',level);
+  localStorage.setItem('ww_lives',lives);
+}
+
+// === TIENDA DE PUNTOS ===
+function buy(item){
+  switch(item){
+    case 'hint':
+      if(score>=2 && !hintUsed){score-=2;hintUsed=true;document.getElementById("feedback").textContent="💡 Primera letra: "+currentWord[0];}
+      break;
+    case 'megaHint':
+      if(score>=5 && !hintUsed){score-=5;hintUsed=true;const half=Math.ceil(currentWord.length/2);document.getElementById("feedback").textContent="💡 Letras iniciales: "+currentWord.slice(0,half);}
+      break;
+    case 'life':
+      if(score>=5 && lives<maxLives){score-=5;lives++;document.getElementById("lives").textContent="Vidas: "+lives;}
+      break;
+    case 'solve':
+      if(score>=7){score-=7;document.getElementById("current-word").textContent=currentWord;setTimeout(()=>{level++;gems++;newWord();},1000);}
+      break;
+    case 'doublePoints':
+      if(score>=10){score-=10;doublePoints=true;}
+      break;
+    case 'gemBonus':
+      if(score>=20){score-=20;gems+=5;}
+      break;
+  }
+  updateDisplay();
+}
+
+// === TIENDA DE GEMAS ===
+function buyGem(item){
+  switch(item){
+    case 'extraLife':
+      if(gems>=3 && lives<maxLives){gems-=3;lives++;document.getElementById("lives").textContent="Vidas: "+lives;}
+      break;
+    case 'skipLevel':
+      if(gems>=5){gems-=5;level++;newWord();}
+      break;
+    case 'doubleNextPoints':
+      if(gems>=4){gems-=4;doublePoints=true;document.getElementById("feedback").textContent="✨ Próxima palabra dará doble puntos!";}
+      break;
+    case 'revealWord':
+      if(gems>=6){gems-=6;document.getElementById("current-word").textContent=currentWord;}
+      break;
+    case 'instantSpecial':
+      if(gems>=5){gems-=5;specialWord=true;document.getElementById("feedback").textContent="🔥 Palabra especial activada!"}
+      break;
+  }
+  updateDisplay();
+}
+
+// === CONTADORES ===
+let lifeCountdown=300; // 5 min
+let specialCountdown=60; // 1 min
+
+setInterval(()=>{
+  if(lives<maxLives){
+    lifeCountdown--;
+    if(lifeCountdown<=0){
+      lives++;
+      if(lives>maxLives) lives=maxLives;
+      lifeCountdown=300;
+      document.getElementById("lives").textContent="Vidas: "+lives;
+      saveGame();
+    }
+    document.getElementById("nextLife").textContent=`Próxima vida en: ${lifeCountdown} seg`;
+  } else {
+    document.getElementById("nextLife").textContent=`Vidas completas`;
+  }
+},1000);
+
+setInterval(()=>{
+  specialCountdown--;
+  if(specialCountdown<=0){
+    specialWord=true;
+    document.getElementById("feedback").textContent="🔥 Palabra especial activa! Doble puntos y gemas!";
+    specialCountdown=60;
+  }
+  document.getElementById("specialWordTimer").textContent=`Palabra especial en: ${specialCountdown} seg`;
+},1000);
+
+// INICIA JUEGO
+updateDisplay();
+newWord();
+</script>
+
+</body>
+</html>
